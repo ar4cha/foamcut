@@ -162,7 +162,7 @@ main{flex:1;min-height:0;height:auto}
     <div class="legend">
       <span><i style="background:var(--cut)"></i>резка</span>
       <span><i style="background:var(--travel)"></i>подвод</span>
-      <span id="uvLeg" style="display:none"><i style="background:var(--uv)"></i>сторона UV</span>
+      <span id="uvLeg" style="display:none"><i style="background:var(--uv)"></i>сторона <span class="ax2">ZA</span></span>
     </div>
     <div class="stats">
       <span>Размер: <b id="stSize">—</b></span>
@@ -190,7 +190,7 @@ main{flex:1;min-height:0;height:auto}
   <div class="sec">
     <h3>Станок</h3>
     <label class="f"><span>Оси</span>
-      <select id="axes"><option value="xyuv" selected>4 оси (XYUV)</option><option value="xyza">4 оси (XYZA)</option><option value="xy">2 оси (XY)</option></select></label>
+      <select id="axes"><option value="xyza" selected>4 оси (XYZA)</option><option value="xyuv">4 оси (XYUV)</option><option value="xy">2 оси (XY)</option></select></label>
     <label class="f"><span>Рабочее поле X, мм</span><input type="number" id="workW" value="1000" min="10"></label>
     <label class="f"><span>Рабочее поле Y, мм</span><input type="number" id="workH" value="500" min="10"></label>
   </div>
@@ -218,7 +218,7 @@ main{flex:1;min-height:0;height:auto}
     <label class="f"><span>Зеркально по X</span><input type="checkbox" id="mirror"></label>
   </div>
   <div class="sec" id="uvSec" style="display:none">
-    <h3>Вторая сторона (UV)</h3>
+    <h3>Вторая сторона (<span class="ax2">ZA</span>)</h3>
     <p class="hint">Профиль на втором торце блока. Он может отличаться от первого: например, корень крыла и законцовка.</p>
     <label class="f"><span>Профиль</span><select id="uvShape"></select></label>
     <div id="uvParams"></div>
@@ -359,7 +359,7 @@ const S = () => { const o = {}; for (const id of SETTINGS_IDS) { const el = $('#
 function loadStorage() {
   try {
     const s = JSON.parse(localStorage.getItem('foamcut.settings') || '{}');
-    if (!localStorage.getItem('foamcut.v4')) { delete s.axes; localStorage.setItem('foamcut.v4', '1'); }
+    if (!localStorage.getItem('foamcut.v5')) { delete s.axes; localStorage.setItem('foamcut.v5', '1'); }
     for (const id in s) { const el = $('#' + id); if (!el) continue; el.type === 'checkbox' ? el.checked = s[id] : el.value = s[id]; }
     const my = JSON.parse(localStorage.getItem('foamcut.my') || '[]');
     my.forEach((m, i) => SHAPES['my' + i + '_' + Date.now()] = makeCustomShape(m.name, m.data));
@@ -850,6 +850,7 @@ function update() {
   cv.style.touchAction = state.mode === 'draw' || view3d ? 'none' : 'auto';
   const st = S();
   $('#uvSec').style.display = st.axes === 'xy' ? 'none' : '';
+  document.querySelectorAll('.ax2').forEach(e => e.textContent = st.axes === 'xyuv' ? 'UV' : 'ZA');
   $('#geoSec').style.display = st.axes === 'xy' ? 'none' : '';
   $('#uvLeg').style.display = st.axes === 'xy' && state.mode !== 'gcode' ? 'none' : '';
   if (state.mode === 'gcode' && state.gcodeImport) {
