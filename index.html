@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FoamCut — G-код для резки пенопласта</title>
+<style>
+:root{
+  --bg:#0e1318;--panel:#161d25;--panel2:#1d2630;--line:#2a3542;--text:#e1e8ef;--mut:#8b98a7;
+  --acc:#ff8a3d;--acc2:#ffb27a;--cut:#3dd6ff;--travel:#ffb02e;--uv:#c084fc;--ok:#4ade80;--bad:#f87171;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{height:52px;display:flex;align-items:center;gap:14px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.3px}
+header h1 span{color:var(--acc)}
+header .sub{color:var(--mut);font-size:13px}
+main{display:grid;grid-template-columns:310px 1fr 290px;height:calc(100vh - 52px)}
+aside{background:var(--panel);overflow-y:auto;border-right:1px solid var(--line)}
+aside.right{border-right:none;border-left:1px solid var(--line)}
+.sec{padding:12px 14px;border-bottom:1px solid var(--line)}
+.sec h3{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);font-weight:600}
+.tabs{display:flex;gap:4px;padding:10px 14px 0}
+.tab{flex:1;padding:8px 4px;text-align:center;background:var(--panel2);border:1px solid var(--line);border-bottom:none;border-radius:8px 8px 0 0;cursor:pointer;color:var(--mut);font-size:13px;user-select:none}
+.tab.on{background:var(--bg);color:var(--text);border-color:var(--acc)}
+.pane{display:none}.pane.on{display:block}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.card{position:relative;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 4px 4px;cursor:pointer;text-align:center;transition:.12s}
+.card:hover{border-color:var(--acc2)}
+.card.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.card canvas{width:100%;height:44px;display:block}
+.card div{font-size:11px;color:var(--mut);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .del{position:absolute;top:1px;right:4px;color:var(--bad);font-size:14px;display:none}
+.card:hover .del{display:block}
+label.f{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0;font-size:13px}
+label.f span{color:var(--mut)}
+input[type=number],input[type=text],select{width:110px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 7px;font:inherit}
+input:focus,select:focus{outline:none;border-color:var(--acc)}
+input[type=checkbox]{accent-color:var(--acc);width:16px;height:16px}
+button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:7px 11px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--acc2)}
+button.pri{background:var(--acc);border-color:var(--acc);color:#1a0f05;font-weight:600}
+button.pri:hover{background:var(--acc2)}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.hint{color:var(--mut);font-size:12px;margin:6px 0}
+.center{display:flex;flex-direction:column;min-width:0}
+.toolbar{display:flex;gap:6px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+.toolbar .stats{margin-left:auto;color:var(--mut);font-size:12px;display:flex;gap:14px}
+.toolbar .stats b{color:var(--text);font-weight:600}
+#cv{flex:1;min-height:0;display:block;width:100%;cursor:crosshair;background:#0b1015}
+.gpanel{height:230px;display:flex;flex-direction:column;border-top:1px solid var(--line);background:var(--panel)}
+.gpanel .gh{display:flex;align-items:center;gap:6px;padding:6px 10px}
+.gpanel .gh strong{font-size:13px}
+#gcode{flex:1;resize:none;background:#0b1015;color:#b8f7c9;border:none;border-top:1px solid var(--line);padding:8px 12px;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace}
+.legend{display:flex;gap:12px;font-size:12px;color:var(--mut)}
+.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:4px;border-radius:2px}
+.warn{color:var(--travel);font-size:12px;margin-top:6px}
+.drop{border:1.5px dashed var(--line);border-radius:10px;padding:18px 10px;text-align:center;color:var(--mut);cursor:pointer}
+.drop:hover,.drop.over{border-color:var(--acc);color:var(--text)}
+textarea.small{width:100%;height:90px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;font:12px ui-monospace,Menlo,monospace;padding:6px}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--acc);color:#1a0f05;padding:8px 16px;border-radius:8px;font-weight:600;opacity:0;transition:.25s;pointer-events:none}
+#toast.show{opacity:1}
+.safety{padding:7px 16px;background:#33240f;color:#ffd9a0;font-size:13px;border-bottom:1px solid var(--line)}
+body{display:flex;flex-direction:column}
+header{flex:none}
+main{flex:1;min-height:0;height:auto}
+@media (max-width:900px){
+  html,body{height:auto}
+  body{display:block}
+  header{height:auto;padding:10px 14px;flex-wrap:wrap;gap:2px 12px}
+  main{display:flex;flex-direction:column}
+  .center{order:-1}
+  aside,aside.right{overflow:visible;border:none;border-top:1px solid var(--line)}
+  #cv{flex:none;height:50vh}
+  .toolbar .stats{margin-left:0;flex-wrap:wrap;gap:4px 14px}
+  .gpanel{height:auto}
+  .gpanel .gh{flex-wrap:wrap}
+  #gcode{flex:none;height:140px}
+  input[type=number],input[type=text],select{font-size:16px}
+  .card .del{display:block;font-size:20px}
+}
+</style>
+<link rel="icon" href="data:,">
+</head>
+<body>
+<header>
+  <h1>Foam<span>Cut</span></h1>
+  <div class="sub">Генератор G-кода для резки пенопласта горячей струной</div>
+</header>
+<div class="safety">⚠ G-код ещё не проверен на реальном станке. Проверьте его под свою прошивку и сделайте пробный прогон без пенопласта и с выключенным нагревом.</div>
+
+<main>
+<!-- ===== ЛЕВАЯ ПАНЕЛЬ ===== -->
+<aside>
+  <div class="tabs">
+    <div class="tab on" data-tab="lib">Фигуры</div>
+    <div class="tab" data-tab="draw">Рисовать</div>
+    <div class="tab" data-tab="imp">Импорт</div>
+  </div>
+
+  <div class="pane on" id="pane-lib">
+    <div class="sec">
+      <h3>Библиотека</h3>
+      <div class="grid" id="lib"></div>
+    </div>
+    <div class="sec" id="mySec" style="display:none">
+      <h3>Мои фигуры</h3>
+      <div class="grid" id="mylib"></div>
+    </div>
+    <div class="sec">
+      <h3 id="pTitle">Параметры</h3>
+      <div id="params"></div>
+    </div>
+  </div>
+
+  <div class="pane" id="pane-draw">
+    <div class="sec">
+      <h3>Свой контур</h3>
+      <p class="hint">Клик — добавить точку. Перетаскивание — сдвинуть точку. Правый клик по точке — удалить. Контур замыкается автоматически.</p>
+      <label class="f"><span>Привязка к сетке</span><input type="checkbox" id="snap" checked></label>
+      <label class="f"><span>Шаг привязки, мм</span><input type="number" id="snapStep" value="10" min="0.5" step="0.5"></label>
+      <div class="row" style="margin-top:8px">
+        <button id="undoPt">↶ Отменить</button>
+        <button id="clearPt">Очистить</button>
+      </div>
+      <p class="hint" id="ptCount">Точек: 0</p>
+    </div>
+    <div class="sec">
+      <h3>Точки вручную</h3>
+      <p class="hint">Строки вида <code>x, y</code> (мм)</p>
+      <textarea class="small" id="ptsText" placeholder="0,0&#10;200,0&#10;200,100&#10;0,100"></textarea>
+      <div class="row" style="margin-top:6px"><button id="ptsApply">Применить</button><button id="ptsExport">Выгрузить текущие</button></div>
+    </div>
+  </div>
+
+  <div class="pane" id="pane-imp">
+    <div class="sec">
+      <h3>Загрузить файл</h3>
+      <div class="drop" id="drop">Перетащите файл сюда<br>или нажмите для выбора<br><small>.svg · .dxf · .gcode · .nc · .tap · .csv</small></div>
+      <input type="file" id="file" accept=".svg,.dxf,.gcode,.nc,.tap,.ngc,.txt,.csv" hidden>
+      <p class="hint">• <b>SVG / DXF</b> — контуры превращаются в фигуру, для неё генерируется G-код.<br>• <b>G-code</b> — файл открывается для просмотра и симуляции.<br>• В SVG 1 единица = 1 мм, масштаб можно поменять в параметрах.</p>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h3>Сохранить</h3>
+    <div class="row">
+      <input type="text" id="saveName" placeholder="Название" style="flex:1;width:auto">
+      <button id="saveShape">В «Мои»</button>
+    </div>
+  </div>
+</aside>
+
+<!-- ===== ЦЕНТР ===== -->
+<section class="center">
+  <div class="toolbar">
+    <button id="play" class="pri">▶ Симуляция</button>
+    <button id="v3d">3D-вид</button>
+    <select id="simSpeed" title="Скорость симуляции">
+      <option value="5">×5</option><option value="20" selected>×20</option><option value="100">×100</option><option value="500">×500</option>
+    </select>
+    <div class="legend">
+      <span><i style="background:var(--cut)"></i>резка</span>
+      <span><i style="background:var(--travel)"></i>подвод</span>
+      <span id="uvLeg" style="display:none"><i style="background:var(--uv)"></i>сторона UV</span>
+    </div>
+    <div class="stats">
+      <span>Размер: <b id="stSize">—</b></span>
+      <span>Путь: <b id="stLen">—</b></span>
+      <span>Время: <b id="stTime">—</b></span>
+      <span id="stMouse"></span>
+    </div>
+  </div>
+  <canvas id="cv"></canvas>
+  <div class="gpanel">
+    <div class="gh">
+      <strong>G-code</strong><span class="hint" id="lineCount"></span>
+      <span style="flex:1"></span>
+      <input type="text" id="fileName" value="foam_cut" style="width:140px">
+      <select id="fileExt" style="width:90px"><option>.gcode</option><option>.nc</option><option>.tap</option><option>.ngc</option></select>
+      <button id="copy">Копировать</button>
+      <button id="download" class="pri">⬇ Скачать</button>
+    </div>
+    <textarea id="gcode" spellcheck="false" readonly></textarea>
+  </div>
+</section>
+
+<!-- ===== ПРАВАЯ ПАНЕЛЬ ===== -->
+<aside class="right">
+  <div class="sec">
+    <h3>Станок</h3>
+    <label class="f"><span>Оси</span>
+      <select id="axes"><option value="xyuv" selected>4 оси (XYUV)</option><option value="xyza">4 оси (XYZA)</option><option value="xy">2 оси (XY)</option></select></label>
+    <label class="f"><span>Рабочее поле X, мм</span><input type="number" id="workW" value="1000" min="10"></label>
+    <label class="f"><span>Рабочее поле Y, мм</span><input type="number" id="workH" value="500" min="10"></label>
+  </div>
+  <div class="sec" id="geoSec">
+    <h3>Башни и блок</h3>
+    <label class="f"><span>Между башнями, мм</span><input type="number" id="span" value="800" min="1"></label>
+    <label class="f"><span>Длина блока вдоль струны, мм</span><input type="number" id="blockW" value="500" min="1"></label>
+    <label class="f"><span>От башни XY до блока, мм</span><input type="number" id="blockA" value="150" min="0"></label>
+    <p class="hint">По этим размерам движение башен пересчитывается так, чтобы на торцах блока получились точные профили.</p>
+  </div>
+  <div class="sec">
+    <h3>Резка</h3>
+    <label class="f"><span>Подача F, мм/мин</span><input type="number" id="feed" value="300" min="1"></label>
+    <label class="f"><span>Нагрев струны (M3)</span><input type="checkbox" id="useHeat" checked></label>
+    <label class="f"><span>Мощность S</span><input type="number" id="heat" value="800" min="0"></label>
+    <label class="f"><span>Прогрев, сек (G4)</span><input type="number" id="preheat" value="3" min="0" step="0.5"></label>
+    <label class="f"><span>Ширина реза (kerf), мм</span><input type="number" id="kerf" value="1" min="0" step="0.1"></label>
+    <label class="f"><span>Отступ от нуля, мм</span><input type="number" id="margin" value="20" min="0"></label>
+    <label class="f"><span>Обнулить в начале (G92)</span><input type="checkbox" id="g92"></label>
+    <label class="f"><span>Знаков после точки</span><input type="number" id="dec" value="2" min="0" max="5"></label>
+  </div>
+  <div class="sec">
+    <h3>Трансформация</h3>
+    <label class="f"><span>Поворот, °</span><input type="number" id="rot" value="0" step="1"></label>
+    <label class="f"><span>Зеркально по X</span><input type="checkbox" id="mirror"></label>
+  </div>
+  <div class="sec" id="uvSec" style="display:none">
+    <h3>Вторая сторона (UV)</h3>
+    <p class="hint">Профиль на втором торце блока. Он может отличаться от первого: например, корень крыла и законцовка.</p>
+    <label class="f"><span>Профиль</span><select id="uvShape"></select></label>
+    <div id="uvParams"></div>
+    <label class="f"><span>Масштаб, %</span><input type="number" id="uvScale" value="100" min="1"></label>
+    <label class="f"><span>Сдвиг по X, мм</span><input type="number" id="uvDX" value="0"></label>
+    <label class="f"><span>Сдвиг по Y, мм</span><input type="number" id="uvDY" value="0"></label>
+    <label class="f"><span>Выравнивание</span>
+      <select id="uvPivot"><option value="l">Левый край</option><option value="c">Центр</option><option value="r">Правый край</option></select></label>
+  </div>
+  <div class="sec">
+    <p class="hint">Порядок резки: сначала внутренние отверстия, потом внешний контур. Струна не поднимается, поэтому от отверстия до края детали останется пропил.</p>
+    <div id="warn" class="warn"></div>
+  </div>
+</aside>
+</main>
+<div id="toast"></div>
+<div id="svgTmp" style="position:absolute;left:-99999px;top:0;width:10px;height:10px;overflow:hidden;visibility:hidden"></div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const TAU = Math.PI * 2;
+
+/* ================= ГЕОМЕТРИЯ ================= */
+const arcPts = (cx, cy, r, a0, a1, n) => Array.from({length: n + 1}, (_, i) => {
+  const a = a0 + (a1 - a0) * i / n; return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+});
+const ringPts = (cx, cy, r, n, a0 = 0) => Array.from({length: n}, (_, i) => {
+  const a = a0 + TAU * i / n; return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+});
+const area = p => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
+function bounds(contours) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const c of contours) for (const [x, y] of c) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  return {x0, y0, x1, y1, w: x1 - x0, h: y1 - y0};
+}
+function clean(c) {
+  const o = [];
+  for (const p of c) { const q = o[o.length - 1]; if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-4) o.push(p); }
+  while (o.length > 2 && Math.hypot(o[0][0] - o[o.length - 1][0], o[0][1] - o[o.length - 1][1]) < 1e-4) o.pop();
+  return o;
+}
+function inside(pt, poly) {
+  let r = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) r = !r;
+  }
+  return r;
+}
+// Смещение замкнутого CCW-контура: d>0 наружу, d<0 внутрь
+function offset(poly, d) {
+  if (!d) return poly.map(p => p.slice());
+  const n = poly.length, out = [];
+  for (let i = 0; i < n; i++) {
+    const a = poly[(i - 1 + n) % n], b = poly[i], c = poly[(i + 1) % n];
+    let e1 = [b[0] - a[0], b[1] - a[1]], e2 = [c[0] - b[0], c[1] - b[1]];
+    const l1 = Math.hypot(...e1) || 1, l2 = Math.hypot(...e2) || 1;
+    const n1 = [e1[1] / l1, -e1[0] / l1], n2 = [e2[1] / l2, -e2[0] / l2];
+    let m = [n1[0] + n2[0], n1[1] + n2[1]]; const lm = Math.hypot(...m);
+    if (lm < 1e-9) m = n1; else m = [m[0] / lm, m[1] / lm];
+    let k = d / Math.max(m[0] * n1[0] + m[1] * n1[1], 0.25);
+    out.push([b[0] + m[0] * k, b[1] + m[1] * k]);
+  }
+  return out;
+}
+
+/* ================= БИБЛИОТЕКА ФИГУР ================= */
+const P = (k, l, v, o = {}) => ({k, l, v, ...o});
+const SHAPES = {
+  rect: {name: 'Прямоугольник', params: [P('w', 'Ширина, мм', 200), P('h', 'Высота, мм', 100)],
+    gen: p => [[[0, 0], [p.w, 0], [p.w, p.h], [0, p.h]]]},
+  rrect: {name: 'Скруглённый', params: [P('w', 'Ширина, мм', 200), P('h', 'Высота, мм', 100), P('r', 'Радиус, мм', 25)],
+    gen: p => { const r = Math.max(0, Math.min(p.r, p.w / 2, p.h / 2)), n = 12, h = Math.PI / 2;
+      return [[...arcPts(p.w - r, r, r, -h, 0, n), ...arcPts(p.w - r, p.h - r, r, 0, h, n), ...arcPts(r, p.h - r, r, h, 2 * h, n), ...arcPts(r, r, r, 2 * h, 3 * h, n)]]; }},
+  circle: {name: 'Круг', params: [P('d', 'Диаметр, мм', 150), P('n', 'Сегментов', 120, {min: 8})],
+    gen: p => [ringPts(0, 0, p.d / 2, Math.max(8, p.n | 0))]},
+  ellipse: {name: 'Эллипс', params: [P('w', 'Ширина, мм', 220), P('h', 'Высота, мм', 120), P('n', 'Сегментов', 120, {min: 8})],
+    gen: p => [Array.from({length: Math.max(8, p.n | 0)}, (_, i) => { const a = TAU * i / Math.max(8, p.n | 0); return [p.w / 2 * Math.cos(a), p.h / 2 * Math.sin(a)]; })]},
+  triangle: {name: 'Треугольник', params: [P('b', 'Основание, мм', 200), P('h', 'Высота, мм', 160), P('s', 'Сдвиг вершины, мм', 0)],
+    gen: p => [[[0, 0], [p.b, 0], [p.b / 2 + p.s, p.h]]]},
+  trap: {name: 'Трапеция', params: [P('b', 'Низ, мм', 220), P('t', 'Верх, мм', 120), P('h', 'Высота, мм', 120)],
+    gen: p => [[[0, 0], [p.b, 0], [(p.b + p.t) / 2, p.h], [(p.b - p.t) / 2, p.h]]]},
+  poly: {name: 'Многоугольник', params: [P('n', 'Сторон', 6, {min: 3}), P('d', 'Диаметр, мм', 160)],
+    gen: p => [ringPts(0, 0, p.d / 2, Math.max(3, p.n | 0), Math.PI / 2)]},
+  star: {name: 'Звезда', params: [P('n', 'Лучей', 5, {min: 3}), P('R', 'Внешний R, мм', 100), P('r', 'Внутренний R, мм', 40)],
+    gen: p => { const n = Math.max(3, p.n | 0), o = []; for (let i = 0; i < 2 * n; i++) { const a = Math.PI / 2 + Math.PI * i / n, r = i % 2 ? p.r : p.R; o.push([r * Math.cos(a), r * Math.sin(a)]); } return [o]; }},
+  heart: {name: 'Сердце', params: [P('w', 'Ширина, мм', 180), P('n', 'Точек', 120, {min: 20})],
+    gen: p => { const s = p.w / 32, n = Math.max(20, p.n | 0); return [Array.from({length: n}, (_, i) => { const t = TAU * i / n;
+      return [16 * Math.sin(t) ** 3 * s, (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * s]; })]; }},
+  arrow: {name: 'Стрелка', params: [P('L', 'Длина, мм', 260), P('W', 'Ширина древка, мм', 50), P('HL', 'Длина головки, мм', 90), P('HW', 'Ширина головки, мм', 130)],
+    gen: p => { const a = p.L - p.HL; return [[[0, -p.W / 2], [a, -p.W / 2], [a, -p.HW / 2], [p.L, 0], [a, p.HW / 2], [a, p.W / 2], [0, p.W / 2]]]; }},
+  cross: {name: 'Крест', params: [P('s', 'Размер, мм', 160), P('t', 'Толщина, мм', 50)],
+    gen: p => { const a = p.s / 2, b = p.t / 2; return [[[-b, -a], [b, -a], [b, -b], [a, -b], [a, b], [b, b], [b, a], [-b, a], [-b, b], [-a, b], [-a, -b], [-b, -b]]]; }},
+  arch: {name: 'Арка', params: [P('R', 'Внешний R, мм', 150), P('r', 'Внутренний R, мм', 90), P('a', 'Угол, °', 180)],
+    gen: p => { const a = p.a * Math.PI / 180, s = (Math.PI - a) / 2, n = 60; return [[...arcPts(0, 0, p.R, s, s + a, n), ...arcPts(0, 0, p.r, s + a, s, n)]]; }},
+  gear: {name: 'Шестерня', params: [P('z', 'Зубьев', 14, {min: 4}), P('D', 'Диаметр, мм', 180), P('h', 'Высота зуба, мм', 14), P('hole', 'Отверстие Ø, мм', 40)],
+    gen: p => { const z = Math.max(4, p.z | 0), R = p.D / 2, r = R - p.h, s = TAU / z, o = [];
+      for (let i = 0; i < z; i++) { const a = i * s; [[r, 0], [R, .25], [R, .5], [r, .75]].forEach(([rr, f]) => o.push([rr * Math.cos(a + f * s), rr * Math.sin(a + f * s)])); }
+      const res = [o]; if (p.hole > 0) res.push(ringPts(0, 0, p.hole / 2, 72)); return res; }},
+  frame: {name: 'Рамка', params: [P('w', 'Ширина, мм', 220), P('h', 'Высота, мм', 160), P('t', 'Толщина стенки, мм', 30)],
+    gen: p => [[[0, 0], [p.w, 0], [p.w, p.h], [0, p.h]], [[p.t, p.t], [p.w - p.t, p.t], [p.w - p.t, p.h - p.t], [p.t, p.h - p.t]]]},
+  naca: {name: 'Крыло NACA', params: [P('code', 'Профиль NACA', '2412', {type: 'text'}), P('chord', 'Хорда, мм', 250), P('n', 'Точек на сторону', 70, {min: 10})],
+    gen: p => {
+      const c = String(p.code).replace(/\D/g, '').padStart(4, '0').slice(-4);
+      const m = +c[0] / 100, pp = +c[1] / 10, t = (+c.slice(2)) / 100 || 0.12, n = Math.max(10, p.n | 0);
+      const up = [], lo = [];
+      for (let i = 0; i <= n; i++) {
+        const x = (1 - Math.cos(Math.PI * i / n)) / 2;
+        const yt = 5 * t * (0.2969 * Math.sqrt(x) - 0.126 * x - 0.3516 * x * x + 0.2843 * x ** 3 - 0.1036 * x ** 4);
+        let yc = 0, dy = 0;
+        if (m > 0 && pp > 0) {
+          if (x < pp) { yc = m / pp ** 2 * (2 * pp * x - x * x); dy = 2 * m / pp ** 2 * (pp - x); }
+          else { yc = m / (1 - pp) ** 2 * (1 - 2 * pp + 2 * pp * x - x * x); dy = 2 * m / (1 - pp) ** 2 * (pp - x); }
+        }
+        const th = Math.atan(dy);
+        up.push([(x - yt * Math.sin(th)) * p.chord, (yc + yt * Math.cos(th)) * p.chord]);
+        lo.push([(x + yt * Math.sin(th)) * p.chord, (yc - yt * Math.cos(th)) * p.chord]);
+      }
+      return [[...up.reverse(), ...lo.slice(1, -1)]];
+    }},
+};
+const BUILTIN = Object.keys(SHAPES);
+
+function makeCustomShape(name, contours) {
+  const b = bounds(contours);
+  const norm = contours.map(c => c.map(([x, y]) => [x - b.x0, y - b.y0]));
+  return {name, custom: true, data: norm,
+    params: [P('scale', 'Масштаб, %', 100), P('info', `Исходно: ${b.w.toFixed(1)} × ${b.h.toFixed(1)} мм`, '', {type: 'info'})],
+    gen: p => norm.map(c => c.map(([x, y]) => [x * p.scale / 100, y * p.scale / 100]))};
+}
+
+/* ================= СОСТОЯНИЕ ================= */
+const state = {mode: 'shape', key: 'rect', params: {}, drawPts: [], gcodeImport: null, job: null, uvKey: 'same', uvParams: {}};
+const SETTINGS_IDS = ['axes', 'workW', 'workH', 'feed', 'useHeat', 'heat', 'preheat', 'kerf', 'margin', 'g92', 'dec', 'rot', 'mirror', 'uvScale', 'uvDX', 'uvDY', 'uvPivot', 'span', 'blockW', 'blockA', 'snap', 'snapStep'];
+const S = () => { const o = {}; for (const id of SETTINGS_IDS) { const el = $('#' + id); o[id] = el.type === 'checkbox' ? el.checked : (el.type === 'number' ? +el.value : el.value); } return o; };
+
+function loadStorage() {
+  try {
+    const s = JSON.parse(localStorage.getItem('foamcut.settings') || '{}');
+    if (!localStorage.getItem('foamcut.v4')) { delete s.axes; localStorage.setItem('foamcut.v4', '1'); }
+    for (const id in s) { const el = $('#' + id); if (!el) continue; el.type === 'checkbox' ? el.checked = s[id] : el.value = s[id]; }
+    const my = JSON.parse(localStorage.getItem('foamcut.my') || '[]');
+    my.forEach((m, i) => SHAPES['my' + i + '_' + Date.now()] = makeCustomShape(m.name, m.data));
+  } catch (e) { console.warn(e); }
+}
+function saveSettings() { localStorage.setItem('foamcut.settings', JSON.stringify(S())); }
+function saveMy() {
+  const my = Object.values(SHAPES).filter(s => s.custom && !s.temp).map(s => ({name: s.name, data: s.data}));
+  localStorage.setItem('foamcut.my', JSON.stringify(my));
+}
+
+/* ================= ПОСТРОЕНИЕ ТРАЕКТОРИИ ================= */
+function rawContours() {
+  if (state.mode === 'draw') return state.drawPts.length >= 3 ? [state.drawPts.map(p => p.slice())] : [];
+  const sh = SHAPES[state.key]; if (!sh) return [];
+  try { return sh.gen(state.params).map(clean).filter(c => c.length >= 3); } catch (e) { console.error(e); return []; }
+}
+
+// Начать контур с самой левой точки
+function leftIdx(c) { let m = 0; c.forEach((p, i) => { if (p[0] < c[m][0] - 1e-9 || (Math.abs(p[0] - c[m][0]) < 1e-9 && p[1] < c[m][1])) m = i; }); return m; }
+const rollTo = (c, i) => [...c.slice(i), ...c.slice(0, i)];
+// Доли длины контура для каждой вершины
+function fracs(c) {
+  const a = [0]; for (let i = 0; i < c.length; i++) { const p = c[i], q = c[(i + 1) % c.length]; a.push(a[i] + Math.hypot(q[0] - p[0], q[1] - p[1])); }
+  return a.map(v => v / a[c.length]);
+}
+// Два контура -> одинаковое число точек, все вершины обоих сохраняются
+function matchContours(A, B) {
+  const fa = fracs(A), fb = fracs(B);
+  const ts = [...fa.slice(0, -1), ...fb.slice(0, -1)].sort((p, q) => p - q).filter((t, i, arr) => i === 0 || t - arr[i - 1] > 1e-9);
+  const at = (c, f) => { let i = 0; return ts.map(t => {
+    while (i < c.length - 1 && f[i + 1] <= t) i++;
+    const p = c[i], q = c[(i + 1) % c.length], k = (t - f[i]) / ((f[i + 1] - f[i]) || 1);
+    return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
+  }); };
+  return [at(A, fa), at(B, fb)];
+}
+const holeFlags = cs => cs.map((c, i) => cs.some((o, j) => j !== i && inside(c[0], o)));
+
+function buildJob() {
+  const st = S();
+  let cs = rawContours();
+  if (!cs.length) return null;
+  const four = st.axes !== 'xy';
+
+  if (state.mode !== 'draw') {
+    // поворот и зеркало
+    const a = st.rot * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+    cs = cs.map(c => c.map(([x, y]) => { if (st.mirror) x = -x; return [x * ca - y * sa, x * sa + y * ca]; }));
+    // привязка к отступу
+    const b = bounds(cs);
+    cs = cs.map(c => c.map(([x, y]) => [x - b.x0 + st.margin, y - b.y0 + st.margin]));
+  }
+  cs = cs.map(clean).filter(c => c.length >= 3);
+  const base = cs.map(c => c.map(p => p.slice()));
+
+  // ориентация CCW
+  cs = cs.map(c => area(c) < 0 ? c.reverse() : c);
+
+  // второй торец: тот же профиль или другой
+  const other = four && state.uvKey !== 'same' && SHAPES[state.uvKey];
+  let cs2 = cs;
+  if (other) {
+    const a = st.rot * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+    try { cs2 = other.gen(state.uvParams); } catch (e) { cs2 = []; }
+    cs2 = cs2.map(c => c.map(([x, y]) => { if (st.mirror) x = -x; return [x * ca - y * sa, x * sa + y * ca]; }))
+      .map(clean).filter(c => c.length >= 3).map(c => area(c) < 0 ? c.reverse() : c);
+  }
+  const warns = [];
+  if (cs2.length !== cs.length) {
+    warns.push(`⚠ У торцов разное число контуров (${cs.length} и ${cs2.length}), их нельзя соединить струной. Выберите профили с одинаковым числом отверстий. Пока на обоих торцах первый профиль.`);
+    cs2 = cs;
+  }
+  const same = cs2 === cs;
+  const b = bounds(cs), b2 = bounds(cs2), k = st.uvScale / 100;
+  const piv = q => [st.uvPivot === 'l' ? q.x0 : st.uvPivot === 'r' ? q.x1 : (q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2];
+  const [px, py] = piv(b), [qx, qy] = piv(b2);
+  const uvs = cs2.map(c => c.map(([x, y]) => [px + (x - qx) * k + st.uvDX, py + (y - qy) * k + st.uvDY]));
+
+  // компенсация реза; порядок: отверстия, затем внешние, слева направо
+  const d = st.kerf / 2;
+  const side = arr => { const h = holeFlags(arr); return arr.map((c, i) => ({hole: h[i], c: offset(c, h[i] ? -d : d), raw: c})); };
+  const s1 = side(cs), s2 = side(uvs);
+  const order = (p, q) => (q.hole - p.hole) || (bounds([p.c]).x0 - bounds([q.c]).x0);
+  let items;
+  if (same) {
+    items = s1.map((q, i) => ({hole: q.hole, c: q.c, xy: q.c, uv: s2[i].c})).sort(order);
+    for (const it of items) { const m = leftIdx(it.xy); it.xy = rollTo(it.xy, m); it.uv = rollTo(it.uv, m); }
+  } else {
+    s1.sort(order); s2.sort(order);
+    if (s1.some((q, i) => q.hole !== s2[i].hole)) warns.push('⚠ Отверстия на торцах не совпадают, проверьте траекторию в 3D.');
+    items = s1.map((q, i) => { const [xy, uv] = matchContours(rollTo(q.c, leftIdx(q.c)), rollTo(s2[i].c, leftIdx(s2[i].c))); return {hole: q.hole, xy, uv}; });
+  }
+
+  // торцы блока -> положение башен (продолжение прямой струны)
+  const A = Math.max(0, st.blockA), B = Math.max(1, st.blockW), Lw = Math.max(1, st.span);
+  for (const it of items) {
+    it.tx = []; it.tu = [];
+    it.xy.forEach((p, i) => {
+      const q = it.uv[i], dx = (q[0] - p[0]) / B, dy = (q[1] - p[1]) / B;
+      it.tx.push(four ? [p[0] - dx * A, p[1] - dy * A] : p);
+      it.tu.push(four ? [p[0] + dx * (Lw - A), p[1] + dy * (Lw - A)] : p);
+    });
+  }
+
+  // траектория
+  const path = [{x: 0, y: 0, u: 0, v: 0, cut: false}];
+  const push = (xy, uv, cut) => path.push({x: xy[0], y: xy[1], u: uv[0], v: uv[1], cut});
+  items.forEach((it, idx) => {
+    const X = it.tx, U = it.tu;
+    if (idx === 0) push([0, X[0][1]], [0, U[0][1]], false);
+    push(X[0], U[0], false);
+    for (let i = 1; i < X.length; i++) push(X[i], U[i], true);
+    push(X[0], U[0], true);
+  });
+  const last = path[path.length - 1];
+  push([0, last.y], [0, last.v], false);
+  push([0, 0], [0, 0], false);
+
+  // предупреждения
+  const all = bounds([path.flatMap(p => [[p.x, p.y], [p.u, p.v]])]);
+  if (four && A + B > Lw) warns.push('⚠ Блок не помещается между башнями: отступ + длина блока больше расстояния между ними.');
+  if (all.x0 < 0 || all.y0 < 0) warns.push('⚠ Башня уходит в отрицательные координаты, увеличьте отступ от нуля.');
+  if (all.x1 > st.workW || all.y1 > st.workH) warns.push('⚠ Ход башен выходит за рабочее поле станка.');
+  if (items.some(i => i.hole)) warns.push('ℹ Есть внутренние отверстия: струна прорежет к ним канал.');
+
+  return {path, items, base, base2: uvs, four, warns, size: bounds(base)};
+}
+
+/* ================= G-CODE ================= */
+function fmt(n, dec) { let s = n.toFixed(dec); if (s.includes('.')) s = s.replace(/0+$/, '').replace(/\.$/, ''); return s === '-0' ? '0' : s; }
+
+function genGcode(job) {
+  const st = S(), dec = st.dec | 0;
+  const ax = st.axes === 'xyuv' ? ['X', 'Y', 'U', 'V'] : st.axes === 'xyza' ? ['X', 'Y', 'Z', 'A'] : ['X', 'Y'];
+  const name = state.mode === 'draw' ? 'Свой контур' : SHAPES[state.key]?.name;
+  const L = [];
+  L.push(`; FoamCut — ${name}`);
+  L.push(`; Создано: ${new Date().toLocaleString('ru-RU')}`);
+  L.push(`; Размер: ${fmt(job.size.w, 1)} x ${fmt(job.size.h, 1)} мм, kerf ${st.kerf} мм, F${st.feed}`);
+  L.push(`; Оси: ${ax.join('')}`);
+  if (job.four) L.push(`; Башни: ${st.span} мм, блок: ${st.blockW} мм, от башни ${ax[0]}${ax[1]} до блока: ${st.blockA} мм`);
+  L.push('G21 ; миллиметры');
+  L.push('G90 ; абсолютные координаты');
+  if (st.g92) L.push('G92 ' + ax.map(a => a + '0').join(' ') + ' ; текущая позиция = 0');
+  if (st.useHeat) {
+    L.push(`M3 S${st.heat} ; включить нагрев струны`);
+    if (st.preheat > 0) L.push(`G4 P${st.preheat} ; прогрев`);
+  }
+  L.push(`G1 F${st.feed}`);
+  let prevCut = null;
+  for (let i = 1; i < job.path.length; i++) {
+    const p = job.path[i];
+    if (p.cut !== prevCut) { L.push(p.cut ? '; --- резка контура ---' : '; --- подвод / отвод ---'); prevCut = p.cut; }
+    const vals = job.four ? [p.x, p.y, p.u, p.v] : [p.x, p.y];
+    L.push('G1 ' + vals.map((v, j) => ax[j] + fmt(v, dec)).join(' '));
+  }
+  if (st.useHeat) L.push('M5 ; выключить нагрев');
+  L.push('M2 ; конец программы');
+  return L.join('\n') + '\n';
+}
+
+function parseGcode(text) {
+  const path = []; let x = 0, y = 0, u = 0, v = 0, rel = false, mode = 1, F = null;
+  path.push({x, y, u, v, cut: false});
+  let has4 = false;
+  for (let line of text.split(/\r?\n/)) {
+    line = line.replace(/\(.*?\)/g, '').replace(/;.*/, '').trim().toUpperCase();
+    if (!line) continue;
+    const words = [...line.matchAll(/([A-Z])\s*(-?\d*\.?\d+)/g)].map(m => [m[1], +m[2]]);
+    let moved = false, nx = x, ny = y, nu = u, nv = v;
+    for (const [c, val] of words) {
+      if (c === 'G') { if (val === 90) rel = false; else if (val === 91) rel = true; else if (val === 0 || val === 1 || val === 2 || val === 3) mode = val; }
+      else if (c === 'F') F = val;
+      else if (c === 'X') { nx = rel ? x + val : val; moved = true; }
+      else if (c === 'Y') { ny = rel ? y + val : val; moved = true; }
+      else if (c === 'U' || c === 'Z') { nu = rel ? u + val : val; moved = true; has4 = true; }
+      else if (c === 'V' || c === 'A') { nv = rel ? v + val : val; moved = true; has4 = true; }
+    }
+    if (moved) { x = nx; y = ny; u = nu; v = nv; path.push({x, y, u, v, cut: mode !== 0}); }
+  }
+  if (!has4) path.forEach(p => { p.u = p.x; p.v = p.y; });
+  const pts = path.map(p => [p.x, p.y]);
+  return {path, four: has4, items: [], base: [pts], base2: [], warns: ['ℹ Открыт готовый G-code файл (только просмотр и симуляция).'], size: bounds([pts]), F};
+}
+
+/* ================= ОТРИСОВКА ================= */
+const cv = $('#cv'), ctx = cv.getContext('2d');
+let view = {s: 1, ox: 0, oy: 0, x0: 0, y1: 0};
+const sim = {on: false, dist: 0, last: 0};
+
+function computeView() {
+  const st = S(), W = cv.clientWidth, H = cv.clientHeight;
+  let b = {x0: 0, y0: 0, x1: st.workW, y1: st.workH};
+  if (state.mode !== 'draw' && state.job) {
+    const pts = state.job.path.flatMap(p => [[p.x, p.y], [p.u, p.v]]);
+    const pb = bounds([pts]);
+    // приблизить к детали, если она маленькая относительно поля
+    b = {x0: Math.min(0, pb.x0), y0: Math.min(0, pb.y0), x1: Math.max(pb.x1, 50), y1: Math.max(pb.y1, 50)};
+  }
+  const pad = 30, bw = b.x1 - b.x0, bh = b.y1 - b.y0;
+  const s = Math.min((W - 2 * pad) / bw, (H - 2 * pad) / bh);
+  view = {s, x0: b.x0, y1: b.y1, ox: (W - bw * s) / 2, oy: (H - bh * s) / 2};
+}
+const toS = (x, y) => [view.ox + (x - view.x0) * view.s, view.oy + (view.y1 - y) * view.s];
+const toW = (sx, sy) => [view.x0 + (sx - view.ox) / view.s, view.y1 - (sy - view.oy) / view.s];
+
+function niceStep(px) { const steps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000]; return steps.find(s => s * view.s >= px) || 1000; }
+
+function draw() {
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  if (view3d && state.mode !== 'draw') { draw3D(W, H); return; }
+  computeView();
+  const st = S();
+  // сетка
+  const minor = niceStep(12), major = niceStep(70);
+  const [wx0, wy1] = toW(0, 0), [wx1, wy0] = toW(W, H);
+  ctx.lineWidth = 1;
+  for (const [step, col] of [[minor, '#141c24'], [major, '#1f2a36']]) {
+    ctx.strokeStyle = col; ctx.beginPath();
+    for (let x = Math.ceil(wx0 / step) * step; x <= wx1; x += step) { const [sx] = toS(x, 0); ctx.moveTo(sx + .5, 0); ctx.lineTo(sx + .5, H); }
+    for (let y = Math.ceil(wy0 / step) * step; y <= wy1; y += step) { const [, sy] = toS(0, y); ctx.moveTo(0, sy + .5); ctx.lineTo(W, sy + .5); }
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#4b5866'; ctx.font = '10px system-ui';
+  for (let x = Math.ceil(wx0 / major) * major; x <= wx1; x += major) { const [sx, sy] = toS(x, 0); ctx.fillText(x, sx + 2, Math.min(H - 4, sy + 12)); }
+  for (let y = Math.ceil(wy0 / major) * major; y <= wy1; y += major) { if (!y) continue; const [sx, sy] = toS(0, y); ctx.fillText(y, Math.max(2, sx + 3), sy - 3); }
+  // оси
+  ctx.strokeStyle = '#3a4a5c'; ctx.lineWidth = 1.5; ctx.beginPath();
+  let [ax, ay] = toS(0, 0); ctx.moveTo(ax, 0); ctx.lineTo(ax, H); ctx.moveTo(0, ay); ctx.lineTo(W, ay); ctx.stroke();
+  // рабочее поле
+  const [rx, ry] = toS(0, st.workH); ctx.strokeStyle = '#ff8a3d55'; ctx.setLineDash([6, 4]); ctx.lineWidth = 1;
+  ctx.strokeRect(rx, ry, st.workW * view.s, st.workH * view.s); ctx.setLineDash([]);
+
+  const job = state.job;
+  if (state.mode === 'draw') drawEditor();
+  if (job) {
+    const path = job.path;
+    // исходный контур (без kerf)
+    if (state.mode !== 'gcode' && S().kerf > 0) {
+      ctx.strokeStyle = '#ffffff30'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+      for (const c of [...job.base, ...(job.four ? job.base2 : [])]) { ctx.beginPath(); c.forEach(([x, y], i) => { const [sx, sy] = toS(x, y); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.closePath(); ctx.stroke(); }
+      ctx.setLineDash([]);
+    }
+    // UV
+    if (job.four) strokePath(path, 'u', 'v', () => '#c084fc90', 1.2, [5, 3]);
+    // XY
+    const alpha = sim.on || sim.dist > 0 ? '40' : '';
+    strokePath(path, 'x', 'y', p => (p.cut ? '#3dd6ff' : '#ffb02e') + alpha, 2, null, p => p.cut ? null : [6, 4]);
+    // симуляция
+    if (sim.on || sim.dist > 0) {
+      const pos = drawProgress(path);
+      if (pos) {
+        if (job.four) { const [su, sv] = toS(pos.u, pos.v); dot(su, sv, 4, '#c084fc'); }
+        const [sx, sy] = toS(pos.x, pos.y); ctx.fillStyle = '#ff4d4d55'; ctx.beginPath(); ctx.arc(sx, sy, 10, 0, TAU); ctx.fill(); dot(sx, sy, 4.5, '#ff4d4d');
+      }
+    }
+    // старт
+    const [hx, hy] = toS(0, 0); dot(hx, hy, 5, '#4ade80');
+    ctx.fillStyle = '#4ade80'; ctx.fillText('Старт / дом', hx + 8, hy - 8);
+  }
+}
+function dot(x, y, r, c) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); }
+function strokePath(path, kx, ky, colorFn, w, dash, dashFn) {
+  ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1], b = path[i];
+    ctx.strokeStyle = colorFn(b); ctx.setLineDash(dashFn ? (dashFn(b) || []) : (dash || []));
+    ctx.beginPath(); ctx.moveTo(...toS(a[kx], a[ky])); ctx.lineTo(...toS(b[kx], b[ky])); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+}
+function drawProgress(path) {
+  let left = sim.dist; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1], b = path[i], l = Math.max(Math.hypot(b.x - a.x, b.y - a.y), Math.hypot(b.u - a.u, b.v - a.v));
+    const t = l ? Math.min(1, left / l) : 1;
+    const p = {x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, u: a.u + (b.u - a.u) * t, v: a.v + (b.v - a.v) * t};
+    ctx.strokeStyle = b.cut ? '#3dd6ff' : '#ffb02e';
+    ctx.beginPath(); ctx.moveTo(...toS(a.x, a.y)); ctx.lineTo(...toS(p.x, p.y)); ctx.stroke();
+    if (left <= l) return p;
+    left -= l;
+  }
+  const e = path[path.length - 1]; return e;
+}
+function pathLength(path) {
+  let s = 0; for (let i = 1; i < path.length; i++) { const a = path[i - 1], b = path[i]; s += Math.max(Math.hypot(b.x - a.x, b.y - a.y), Math.hypot(b.u - a.u, b.v - a.v)); } return s;
+}
+
+/* ===== 3D-вид ===== */
+let view3d = false, yaw = -0.65, pitch = 0.4, rot3 = null;
+function posAt(path, dist) {
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1], b = path[i], l = Math.max(Math.hypot(b.x - a.x, b.y - a.y), Math.hypot(b.u - a.u, b.v - a.v));
+    if (dist <= l) { const t = l ? dist / l : 1, m = k => a[k] + (b[k] - a[k]) * t; return {x: m('x'), y: m('y'), u: m('u'), v: m('v')}; }
+    dist -= l;
+  }
+  return path[path.length - 1];
+}
+function draw3D(W, H) {
+  const job = state.job; if (!job) return;
+  const st = S(), Lw = Math.max(1, st.span), A = Math.max(0, st.blockA), B = Math.max(1, st.blockW);
+  const bb = bounds([job.path.flatMap(p => [[p.x, p.y], [p.u, p.v]])]);
+  const c = [(bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2, Lw / 2];
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const raw = (x, y, z) => { x -= c[0]; y -= c[1]; z -= c[2]; const X = z * cy + x * sy, D = -z * sy + x * cy; return [X, -(y * cp + D * sp)]; };
+  const corners = []; for (const x of [bb.x0, bb.x1]) for (const y of [bb.y0, bb.y1]) for (const z of [0, Lw]) corners.push(raw(x, y, z));
+  const q = bounds([corners]), s = Math.min((W - 90) / (q.w || 1), (H - 80) / (q.h || 1));
+  const pr = (x, y, z) => { const p = raw(x, y, z); return [W / 2 + (p[0] - (q.x0 + q.x1) / 2) * s, H / 2 + (p[1] - (q.y0 + q.y1) / 2) * s]; };
+  const line = (pts, col, w = 1, close = false, fill) => { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(...p) : ctx.moveTo(...p)); if (close) ctx.closePath(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(); };
+  ctx.setLineDash([]); ctx.lineJoin = 'round';
+  // плоскости башен
+  for (const z of [0, Lw]) line([pr(bb.x0, bb.y0, z), pr(bb.x1, bb.y0, z), pr(bb.x1, bb.y1, z), pr(bb.x0, bb.y1, z)], '#3a4a5c', 1, true, '#1d263055');
+  // блок и деталь
+  if (job.items.length) {
+    const f = bounds(job.items.flatMap(i => [i.xy, i.uv])), m = 5, X = [f.x0 - m, f.x1 + m], Y = [f.y0 - m, f.y1 + m];
+    for (const z of [A, A + B]) line([pr(X[0], Y[0], z), pr(X[1], Y[0], z), pr(X[1], Y[1], z), pr(X[0], Y[1], z)], '#ffffff40', 1, true);
+    for (const x of X) for (const y of Y) line([pr(x, y, A), pr(x, y, A + B)], '#ffffff40');
+    for (const it of job.items) {
+      const step = Math.max(1, Math.floor(it.xy.length / 60));
+      for (let i = 0; i < it.xy.length; i += step) line([pr(...it.xy[i], A), pr(...it.uv[i], A + B)], '#3dd6ff30');
+      line(it.xy.map(p => pr(...p, A)), '#3dd6ff', 2, true);
+      line(it.uv.map(p => pr(...p, A + B)), '#c084fc', 2, true);
+    }
+  }
+  // ход башен
+  line(job.path.map(p => pr(p.x, p.y, 0)), '#3dd6ff70');
+  line(job.path.map(p => pr(p.u, p.v, Lw)), '#c084fc70');
+  // струна
+  const w = posAt(job.path, sim.dist), a = pr(w.x, w.y, 0), b = pr(w.u, w.v, Lw);
+  line([a, b], '#ff4d4d', 2); dot(...a, 4, '#ff4d4d'); dot(...b, 4, '#ff4d4d');
+  const nm = st.axes === 'xyza' ? 'ZA' : 'UV'; ctx.font = '12px system-ui';
+  ctx.fillStyle = '#3dd6ff'; ctx.fillText('Башня XY', a[0] + 8, a[1] - 8);
+  ctx.fillStyle = '#c084fc'; ctx.fillText('Башня ' + nm, Math.min(W - 65, b[0] + 8), b[1] - 8);
+  ctx.fillStyle = '#8b98a7'; ctx.fillText('Тяните мышью, чтобы повернуть', 10, 18);
+}
+$('#v3d').onclick = () => { view3d = !view3d; $('#v3d').textContent = view3d ? '2D-вид' : '3D-вид'; cv.style.touchAction = state.mode === 'draw' || view3d ? 'none' : 'auto'; draw(); };
+cv.addEventListener('pointerdown', e => { if (view3d && state.mode !== 'draw') rot3 = [e.clientX, e.clientY]; });
+window.addEventListener('pointermove', e => { if (!rot3) return; yaw += (e.clientX - rot3[0]) * 0.008; pitch = Math.max(-1.5, Math.min(1.5, pitch + (e.clientY - rot3[1]) * 0.008)); rot3 = [e.clientX, e.clientY]; draw(); });
+window.addEventListener('pointerup', () => { rot3 = null; });
+
+/* ===== редактор точек ===== */
+let drag = -1, hover = -1;
+function drawEditor() {
+  const pts = state.drawPts; if (!pts.length) {
+    ctx.fillStyle = '#8b98a7'; ctx.font = '14px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText('Кликайте по полю, чтобы добавить точки контура', cv.clientWidth / 2, 24); ctx.textAlign = 'left'; ctx.font = '10px system-ui'; return;
+  }
+  ctx.strokeStyle = '#ffffffaa'; ctx.lineWidth = 1.5; ctx.beginPath();
+  pts.forEach(([x, y], i) => { const [sx, sy] = toS(x, y); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+  if (pts.length > 2) ctx.closePath(); ctx.stroke();
+  pts.forEach(([x, y], i) => { const [sx, sy] = toS(x, y); dot(sx, sy, i === hover ? 6 : 4, i === 0 ? '#4ade80' : (i === hover ? '#ff8a3d' : '#fff')); });
+}
+function hit(sx, sy) { return state.drawPts.findIndex(([x, y]) => { const [px, py] = toS(x, y); return Math.hypot(px - sx, py - sy) < 9; }); }
+function snapPt([x, y]) { const st = S(); if (!st.snap) return [+x.toFixed(2), +y.toFixed(2)]; const g = st.snapStep || 1; return [Math.round(x / g) * g, Math.round(y / g) * g]; }
+function evPos(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+
+cv.addEventListener('pointerdown', e => {
+  if (state.mode !== 'draw' || e.button !== 0) return;
+  const [sx, sy] = evPos(e), h = hit(sx, sy);
+  if (h >= 0) drag = h;
+  else {
+    const p = snapPt(toW(sx, sy));
+    // вставка в ближайший отрезок, если клик рядом с ним
+    let ins = state.drawPts.length;
+    if (state.drawPts.length > 2) {
+      let best = 8;
+      for (let i = 0; i < state.drawPts.length; i++) {
+        const a = toS(...state.drawPts[i]), b = toS(...state.drawPts[(i + 1) % state.drawPts.length]);
+        const d = segDist([sx, sy], a, b); if (d < best) { best = d; ins = i + 1; }
+      }
+    }
+    state.drawPts.splice(ins, 0, p); drag = ins;
+  }
+  update();
+});
+function segDist(p, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy; let t = l ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); }
+cv.addEventListener('pointermove', e => {
+  const [sx, sy] = evPos(e), [wx, wy] = toW(sx, sy);
+  $('#stMouse').innerHTML = `X <b>${wx.toFixed(1)}</b> Y <b>${wy.toFixed(1)}</b>`;
+  if (state.mode !== 'draw') return;
+  if (drag >= 0) { state.drawPts[drag] = snapPt([wx, wy]); update(); return; }
+  const h = hit(sx, sy); if (h !== hover) { hover = h; draw(); }
+});
+window.addEventListener('pointerup', () => { drag = -1; });
+window.addEventListener('pointercancel', () => { drag = -1; rot3 = null; });
+cv.addEventListener('contextmenu', e => {
+  if (state.mode !== 'draw') return; e.preventDefault();
+  const h = hit(...evPos(e)); if (h >= 0) { state.drawPts.splice(h, 1); hover = -1; update(); }
+});
+$('#undoPt').onclick = () => { state.drawPts.pop(); update(); };
+$('#clearPt').onclick = () => { state.drawPts = []; update(); };
+$('#ptsApply').onclick = () => {
+  const pts = $('#ptsText').value.split(/\n/).map(l => l.split(/[,;\s]+/).filter(Boolean).map(Number)).filter(a => a.length >= 2 && a.every(isFinite)).map(a => [a[0], a[1]]);
+  if (pts.length < 3) return toast('Нужно минимум 3 точки');
+  state.drawPts = pts; update();
+};
+$('#ptsExport').onclick = () => {
+  const job = state.job; if (!job) return;
+  $('#ptsText').value = job.base[0].map(([x, y]) => `${fmt(x, 2)}, ${fmt(y, 2)}`).join('\n');
+};
+
+/* ================= UI ================= */
+function thumb(canvas, contours) {
+  const dpr = window.devicePixelRatio || 1, W = canvas.clientWidth || 80, H = canvas.clientHeight || 44;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  const c = canvas.getContext('2d'); c.scale(dpr, dpr);
+  if (!contours.length) return;
+  const b = bounds(contours), s = Math.min((W - 8) / (b.w || 1), (H - 8) / (b.h || 1));
+  const ox = (W - b.w * s) / 2, oy = (H - b.h * s) / 2;
+  c.strokeStyle = '#3dd6ff'; c.lineWidth = 1.3; c.fillStyle = '#3dd6ff18';
+  c.beginPath();
+  for (const ct of contours) { ct.forEach(([x, y], i) => { const px = ox + (x - b.x0) * s, py = oy + (b.y1 - y) * s; i ? c.lineTo(px, py) : c.moveTo(px, py); }); c.closePath(); }
+  c.fill('evenodd'); c.stroke();
+}
+function defaults(sh) { const o = {}; sh.params.forEach(p => o[p.k] = p.v); return o; }
+
+function renderLib() {
+  const lib = $('#lib'), my = $('#mylib'); lib.innerHTML = ''; my.innerHTML = '';
+  let hasMy = false;
+  for (const [key, sh] of Object.entries(SHAPES)) {
+    const card = document.createElement('div'); card.className = 'card' + (state.mode === 'shape' && state.key === key ? ' on' : '');
+    card.innerHTML = `<canvas></canvas><div title="${sh.name}">${sh.name}</div>` + (sh.custom ? '<span class="del" title="Удалить">×</span>' : '');
+    card.onclick = e => {
+      if (e.target.classList.contains('del')) { if (confirm(`Удалить «${sh.name}»?`)) { delete SHAPES[key]; saveMy(); if (state.key === key) selectShape('rect'); else renderLib(); } return; }
+      selectShape(key);
+    };
+    (sh.custom ? my : lib).appendChild(card);
+    if (sh.custom) hasMy = true;
+    requestAnimationFrame(() => { try { thumb(card.querySelector('canvas'), sh.gen(defaults(sh)).map(clean)); } catch (e) {} });
+  }
+  $('#mySec').style.display = hasMy ? '' : 'none';
+  if (!SHAPES[state.uvKey]) state.uvKey = 'same';
+  const sel = $('#uvShape'); sel.innerHTML = '';
+  sel.add(new Option('Как первый', 'same')); for (const [k, sh] of Object.entries(SHAPES)) sel.add(new Option(sh.name, k));
+  sel.value = state.uvKey; renderUvParams();
+}
+
+function paramInputs(box, sh, params) {
+  for (const p of sh.params) {
+    if (p.type === 'info') { const d = document.createElement('p'); d.className = 'hint'; d.textContent = p.l; box.appendChild(d); continue; }
+    const lab = document.createElement('label'); lab.className = 'f';
+    lab.innerHTML = `<span>${p.l}</span>`;
+    const inp = document.createElement('input');
+    inp.type = p.type === 'text' ? 'text' : 'number'; inp.value = params[p.k];
+    if (p.min != null) inp.min = p.min; if (inp.type === 'number') inp.step = 'any';
+    inp.oninput = () => { const v = inp.type === 'number' ? parseFloat(inp.value) : inp.value; if (inp.type === 'number' && !isFinite(v)) return; params[p.k] = v; update(); };
+    lab.appendChild(inp); box.appendChild(lab);
+  }
+}
+function renderUvParams() {
+  const box = $('#uvParams'); box.innerHTML = '';
+  if (state.uvKey !== 'same') paramInputs(box, SHAPES[state.uvKey], state.uvParams);
+}
+$('#uvShape').onchange = e => { state.uvKey = e.target.value; state.uvParams = state.uvKey === 'same' ? {} : defaults(SHAPES[state.uvKey]); renderUvParams(); update(); };
+
+function renderParams() {
+  const box = $('#params'); box.innerHTML = '';
+  const sh = SHAPES[state.key];
+  $('#pTitle').textContent = 'Параметры: ' + (sh ? sh.name : '');
+  if (!sh) return;
+  paramInputs(box, sh, state.params);
+  const reset = document.createElement('button'); reset.textContent = 'Сбросить параметры'; reset.style.marginTop = '6px';
+  reset.onclick = () => { state.params = defaults(sh); renderParams(); update(); };
+  box.appendChild(reset);
+}
+
+function selectShape(key) {
+  state.mode = 'shape'; state.key = key; state.params = defaults(SHAPES[key]);
+  setTab('lib', false); renderLib(); renderParams(); update();
+}
+
+function setTab(t, changeMode = true) {
+  document.querySelectorAll('.tab').forEach(el => el.classList.toggle('on', el.dataset.tab === t));
+  document.querySelectorAll('.pane').forEach(el => el.classList.toggle('on', el.id === 'pane-' + t));
+  if (!changeMode) return;
+  if (t === 'draw') { state.mode = 'draw'; }
+  else if (t === 'lib' && state.mode !== 'shape') { state.mode = 'shape'; }
+  renderLib(); update();
+}
+document.querySelectorAll('.tab').forEach(el => el.onclick = () => setTab(el.dataset.tab));
+
+function update() {
+  stopSim(true);
+  cv.style.touchAction = state.mode === 'draw' || view3d ? 'none' : 'auto';
+  const st = S();
+  $('#uvSec').style.display = st.axes === 'xy' ? 'none' : '';
+  $('#geoSec').style.display = st.axes === 'xy' ? 'none' : '';
+  $('#uvLeg').style.display = st.axes === 'xy' && state.mode !== 'gcode' ? 'none' : '';
+  if (state.mode === 'gcode' && state.gcodeImport) {
+    state.job = state.gcodeImport.job;
+    $('#gcode').value = state.gcodeImport.text;
+  } else {
+    state.job = buildJob();
+    $('#gcode').value = state.job ? genGcode(state.job) : '; Нет контура. Выберите фигуру или нарисуйте свою (минимум 3 точки).';
+  }
+  $('#ptCount').textContent = 'Точек: ' + state.drawPts.length;
+  const job = state.job;
+  if (job) {
+    const len = pathLength(job.path), F = (state.mode === 'gcode' && job.F) || st.feed;
+    const min = len / F;
+    $('#stSize').textContent = `${fmt(job.size.w, 1)} × ${fmt(job.size.h, 1)} мм`;
+    $('#stLen').textContent = len > 1000 ? (len / 1000).toFixed(2) + ' м' : len.toFixed(0) + ' мм';
+    $('#stTime').textContent = min >= 1 ? `${Math.floor(min)} мин ${Math.round((min % 1) * 60)} с` : Math.round(min * 60) + ' с';
+    $('#warn').innerHTML = job.warns.join('<br>');
+  } else { $('#stSize').textContent = $('#stLen').textContent = $('#stTime').textContent = '—'; $('#warn').innerHTML = ''; }
+  $('#lineCount').textContent = $('#gcode').value.split('\n').length - 1 + ' строк';
+  draw();
+}
+
+/* ===== симуляция ===== */
+function stopSim(reset) { sim.on = false; if (reset) sim.dist = 0; $('#play').textContent = '▶ Симуляция'; }
+$('#play').onclick = () => {
+  if (!state.job) return;
+  if (sim.on) { stopSim(false); draw(); return; }
+  if (sim.dist >= pathLength(state.job.path)) sim.dist = 0;
+  sim.on = true; sim.last = performance.now(); $('#play').textContent = '⏸ Пауза';
+  requestAnimationFrame(tick);
+};
+function tick(t) {
+  if (!sim.on || !state.job) return;
+  const dt = (t - sim.last) / 1000; sim.last = t;
+  const st = S(), F = (state.mode === 'gcode' && state.job.F) || st.feed;
+  sim.dist += F / 60 * dt * +$('#simSpeed').value;
+  const total = pathLength(state.job.path);
+  if (sim.dist >= total) { sim.dist = total; draw(); stopSim(false); return; }
+  draw(); requestAnimationFrame(tick);
+}
+
+/* ===== файлы ===== */
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 2200); }
+
+$('#copy').onclick = async () => { try { await navigator.clipboard.writeText($('#gcode').value); toast('G-code скопирован'); } catch { $('#gcode').select(); document.execCommand('copy'); toast('Скопировано'); } };
+$('#download').onclick = () => {
+  if (!state.job) return toast('Нет траектории');
+  const blob = new Blob([$('#gcode').value], {type: 'text/plain'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = ($('#fileName').value.trim() || 'foam_cut') + $('#fileExt').value; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('#saveShape').onclick = () => {
+  const job = state.job; if (!job || state.mode === 'gcode') return toast('Нечего сохранять');
+  const name = $('#saveName').value.trim() || 'Фигура ' + (Object.values(SHAPES).filter(s => s.custom).length + 1);
+  const key = 'my_' + Date.now();
+  SHAPES[key] = makeCustomShape(name, job.base);
+  saveMy(); $('#saveName').value = ''; selectShape(key); toast('Сохранено в «Мои фигуры»');
+};
+
+const drop = $('#drop'), fileIn = $('#file');
+drop.onclick = () => fileIn.click();
+fileIn.onchange = () => { if (fileIn.files[0]) readFile(fileIn.files[0]); fileIn.value = ''; };
+['dragover', 'dragenter'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+document.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) readFile(f); });
+
+function readFile(f) {
+  const r = new FileReader();
+  r.onload = () => {
+    const text = r.result, ext = f.name.split('.').pop().toLowerCase(), base = f.name.replace(/\.[^.]+$/, '');
+    try {
+      let contours = null;
+      if (ext === 'svg') contours = svgToContours(text);
+      else if (ext === 'dxf') contours = dxfToContours(text);
+      else if (ext === 'csv') contours = [text.split(/\n/).map(l => l.split(/[,;\s]+/).filter(Boolean).map(Number)).filter(a => a.length >= 2 && a.every(isFinite)).map(a => [a[0], a[1]])];
+      else {
+        const job = parseGcode(text);
+        if (job.path.length < 2) throw new Error('В файле не найдено перемещений G0/G1');
+        state.gcodeImport = {text, job}; state.mode = 'gcode';
+        $('#fileName').value = base; renderLib(); update(); toast('G-code загружен: ' + f.name); return;
+      }
+      contours = (contours || []).map(clean).filter(c => c.length >= 3);
+      if (!contours.length) throw new Error('Не найдено замкнутых контуров');
+      const key = 'imp_' + Date.now();
+      SHAPES[key] = makeCustomShape(base, contours); SHAPES[key].temp = true;
+      for (const k in SHAPES) if (SHAPES[k].temp && k !== key) delete SHAPES[k];
+      $('#saveName').value = base; $('#fileName').value = base;
+      selectShape(key); toast(`Импортировано контуров: ${contours.length}`);
+    } catch (e) { console.error(e); toast('Ошибка: ' + e.message); }
+  };
+  r.readAsText(f);
+}
+
+function svgToContours(text) {
+  const holder = $('#svgTmp'); holder.innerHTML = text;
+  const svg = holder.querySelector('svg'); if (!svg) throw new Error('Некорректный SVG');
+  const els = svg.querySelectorAll('path,polygon,polyline,rect,circle,ellipse,line');
+  const out = [];
+  els.forEach(el => {
+    if (typeof el.getTotalLength !== 'function') return;
+    const len = el.getTotalLength(); if (!len) return;
+    const m = el.getCTM && el.getCTM();
+    const step = Math.max(0.3, Math.min(2, len / 400));
+    let cur = [], prev = null;
+    for (let s = 0; s <= len; s += step) {
+      let p = el.getPointAtLength(Math.min(s, len));
+      if (m) p = p.matrixTransform(m);
+      if (prev && Math.hypot(p.x - prev.x, p.y - prev.y) > step * 3) { if (cur.length > 2) out.push(cur); cur = []; }
+      cur.push([p.x, -p.y]); prev = p;
+    }
+    if (cur.length > 2) out.push(cur);
+  });
+  holder.innerHTML = '';
+  return out;
+}
+
+function dxfToContours(text) {
+  const L = text.split(/\r?\n/).map(s => s.trim()), ents = [];
+  let cur = null;
+  for (let i = 0; i + 1 < L.length; i += 2) {
+    const code = +L[i], val = L[i + 1];
+    if (code === 0) { cur = {type: val, d: []}; ents.push(cur); }
+    else if (cur) cur.d.push([code, val]);
+  }
+  const out = [];
+  const xy = e => { const pts = []; let x = null; for (const [c, v] of e.d) { if (c === 10) x = +v; else if (c === 20 && x !== null) { pts.push([x, +v]); x = null; } } return pts; };
+  const g = (e, c) => { const f = e.d.find(p => p[0] === c); return f ? +f[1] : 0; };
+  for (let i = 0; i < ents.length; i++) {
+    const e = ents[i];
+    if (e.type === 'LWPOLYLINE') { const p = xy(e); if (p.length > 2) out.push(p); }
+    else if (e.type === 'CIRCLE' && g(e, 40) > 0) out.push(ringPts(g(e, 10), g(e, 20), g(e, 40), 96));
+    else if (e.type === 'POLYLINE') {
+      const p = [];
+      while (ents[i + 1] && ents[i + 1].type === 'VERTEX') { i++; p.push(...xy(ents[i])); }
+      if (p.length > 2) out.push(p);
+    }
+  }
+  return out;
+}
+
+/* ===== настройки ===== */
+SETTINGS_IDS.forEach(id => { const el = $('#' + id); el.addEventListener('input', () => { saveSettings(); update(); }); el.addEventListener('change', () => { saveSettings(); update(); }); });
+new ResizeObserver(() => draw()).observe(cv);
+
+loadStorage();
+state.params = defaults(SHAPES.rect);
+renderLib(); renderParams(); update();
+</script>
+</body>
+</html>
