@@ -232,6 +232,10 @@ main{flex:1;min-height:0;height:auto}
     <p class="hint">Порядок резки: сначала внутренние отверстия, потом внешний контур. Струна не поднимается, поэтому от отверстия до края детали останется пропил.</p>
     <div id="warn" class="warn"></div>
   </div>
+  <div class="sec">
+    <button id="resetAll" style="width:100%">↺ Сброс настроек</button>
+    <p class="hint">Вернёт исходные настройки станка, резки и второй стороны. «Мои фигуры» и нарисованный контур сохранятся.</p>
+  </div>
 </aside>
 </main>
 <div id="toast"></div>
@@ -995,6 +999,17 @@ function dxfToContours(text) {
 
 /* ===== настройки ===== */
 SETTINGS_IDS.forEach(id => { const el = $('#' + id); el.addEventListener('input', () => { saveSettings(); update(); }); el.addEventListener('change', () => { saveSettings(); update(); }); });
+$('#resetAll').onclick = () => {
+  if (!confirm('Сбросить все настройки станка и резки? «Мои фигуры» сохранятся.')) return;
+  for (const id of SETTINGS_IDS) {
+    const el = $('#' + id);
+    if (el.type === 'checkbox') el.checked = el.defaultChecked;
+    else if (el.tagName === 'SELECT') el.selectedIndex = Math.max(0, [...el.options].findIndex(o => o.defaultSelected));
+    else el.value = el.defaultValue;
+  }
+  state.uvKey = 'same'; state.uvParams = {}; $('#uvShape').value = 'same'; renderUvParams();
+  saveSettings(); update(); toast('Настройки сброшены');
+};
 new ResizeObserver(() => draw()).observe(cv);
 
 loadStorage();
