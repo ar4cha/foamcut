@@ -1277,7 +1277,11 @@ function renderParams() {
   const lab = document.createElement('label'); lab.className = 'f'; lab.innerHTML = '<span>Длина вдоль струны, мм</span><input type="number" min="1" id="partLen">'; box.append(lab);
   lab.querySelector('input').oninput = e => { const v = parseFloat(e.target.value); if (v > 0) { state.segs[state.seg] = v; renderLists(); changed(); } };
   const reset = document.createElement('button'); reset.textContent = 'Сбросить параметры'; reset.style.marginTop = '6px';
-  reset.onclick = () => { state.params = defaults(sh); renderParams(); update(); };
+  reset.onclick = () => {
+    state.lock = false; state.segs[state.seg] = 500;
+    for (const [id, v] of [['thick', 100], ['rot', 0], ['mirror', false]]) setField(id, v);
+    renderLists(); saveSettings(); selectShape(state.key); toast('Параметры фигуры сброшены');
+  };
   const ed = document.createElement('button'); ed.textContent = 'Менять стороны вручную'; ed.style.margin = '6px 0 0 6px'; ed.title = 'Открыть фигуру в режиме рисования';
   ed.onclick = () => {
     const c = rawContours(); if (c.length !== 1 || c[0].length > 60) return toast('Можно только для фигур с прямыми сторонами и без отверстий');
